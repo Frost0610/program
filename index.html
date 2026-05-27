@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>无障碍出行陪伴平台 - 真人+AI智能伴行</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        
+        .nav-btn {
+            transition: all 0.3s ease;
+        }
+        .nav-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .nav-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .feature-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+        }
+        
+        .pulse-ring {
+            position: absolute;
+            border-radius: 50%;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.33); opacity: 1; }
+            80%, 100% { transform: scale(2); opacity: 0; }
+        }
+        
+        .route-line {
+            stroke-dasharray: 10;
+            animation: dash 30s linear infinite;
+        }
+        
+        @keyframes dash {
+            to { stroke-dashoffset: -1000; }
+        }
+        
+        .voice-wave {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            height: 30px;
+        }
+        .voice-wave span {
+            width: 3px;
+            background: #667eea;
+            border-radius: 3px;
+            animation: wave 1s ease-in-out infinite;
+        }
+        .voice-wave span:nth-child(2) { animation-delay: 0.1s; }
+        .voice-wave span:nth-child(3) { animation-delay: 0.2s; }
+        .voice-wave span:nth-child(4) { animation-delay: 0.3s; }
+        .voice-wave span:nth-child(5) { animation-delay: 0.4s; }
+        
+        @keyframes wave {
+            0%, 100% { height: 10px; }
+            50% { height: 25px; }
+        }
+        
+        .companion-card {
+            transition: all 0.3s ease;
+        }
+        .companion-card:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status-online { background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3); }
+        .status-busy { background: #f59e0b; }
+        .status-offline { background: #9ca3af; }
+        
+        #map {
+            height: 400px;
+            border-radius: 12px;
+            z-index: 1;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal.active {
+            display: flex;
+        }
+        
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background: #667eea;
+            border-radius: 50%;
+            margin: 0 2px;
+            animation: typing 1.4s infinite;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-10px); }
+        }
+        
+        .emergency-btn {
+            animation: emergency-pulse 2s infinite;
+        }
+        @keyframes emergency-pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- 顶部导航 -->
+    <nav class="glass-panel mb-6 p-4 flex flex-wrap items-center justify-between sticky top-4 z-50">
+        <div class="flex items-center gap-3 mb-2 md:mb-0">
+            <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-xl">
+                <i class="fas fa-wheelchair"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold text-gray-800">无障碍出行陪伴平台</h1>
+                <p class="text-xs text-gray-500">AI智能 + 真人伴行</p>
+            </div>
+        </div>
+        
+        <div class="flex gap-2 overflow-x-auto">
+            <button onclick="switchTab('ai-planning')" class="nav-btn active px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium text-sm whitespace-nowrap" id="btn-ai-planning">
+                <i class="fas fa-route mr-1"></i>AI路径规划
+            </button>
+            <button onclick="switchTab('obstacle-alert')" class="nav-btn px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium text-sm whitespace-nowrap" id="btn-obstacle-alert">
+                <i class="fas fa-exclamation-triangle mr-1"></i>实时预警
+            </button>
+            <button onclick="switchTab('visual-aid')" class="nav-btn px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium text-sm whitespace-nowrap" id="btn-visual-aid">
+                <i class="fas fa-eye mr-1"></i>视障辅助
+            </button>
+            <button onclick="switchTab('companion')" class="nav-btn px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium text-sm whitespace-nowrap" id="btn-companion">
+                <i class="fas fa-hand-holding-heart mr-1"></i>真人伴行
+            </button>
+            <button onclick="switchTab('profile')" class="nav-btn px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium text-sm whitespace-nowrap" id="btn-profile">
+                <i class="fas fa-user mr-1"></i>我的
+            </button>
+        </div>
+    </nav>
+
+    <!-- AI路径规划板块 -->
+    <div id="tab-ai-planning" class="tab-content">
+        <div class="grid md:grid-cols-3 gap-6">
+            <!-- 左侧控制面板 -->
+            <div class="glass-panel p-6 md:col-span-1">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+                    <i class="fas fa-map-marked-alt text-indigo-600"></i>
+                    智能路径规划
+                </h2>
+                
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">出发地</label>
+                        <div class="relative">
+                            <input type="text" id="start-point" placeholder="当前位置" class="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent" value="当前位置">
+                            <i class="fas fa-location-arrow absolute left-3 top-3 text-gray-400"></i>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">目的地</label>
+                        <div class="relative">
+                            <input type="text" id="end-point" placeholder="输入目的地" class="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent" value="北京西站">
+                            <i class="fas fa-map-marker-alt absolute left-3 top-3 text-gray-400"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">出行需求</label>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" checked id="need-ramp">
+                            <span class="text-sm">需要无障碍通道/斜坡</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" checked id="avoid-stairs">
+                            <span class="text-sm">避开台阶/天桥</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" id="need-restroom">
+                            <span class="text-sm">沿途无障碍卫生间</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" id="need-restaurant">
+                            <span class="text-sm">残疾人友好餐厅</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" id="guide-dog">
+                            <span class="text-sm">导盲犬友好场所</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">身体状况</label>
+                    <select class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-indigo-500" id="disability-type">
+                        <option value="wheelchair">轮椅使用者</option>
+                        <option value="visual">视障人士</option>
+                        <option value="hearing">听障人士</option>
+                        <option value="mobility">行动不便（拐杖/助行器）</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+
+                <button onclick="planRoute()" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-3 rounded-lg font-medium hover:shadow-lg transition-all flex items-center justify-center gap-2">
+                    <i class="fas fa-paper-plane"></i>
+                    开始规划路线
+                </button>
+
+                <div id="route-info" class="mt-4 hidden">
+                    <div class="bg-indigo-50 rounded-lg p-4 space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">预计时间</span>
+                            <span class="font-bold text-indigo-700" id="est-time">25分钟</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">总距离</span>
+                            <span class="font-bold text-indigo-700" id="est-distance">1.8公里</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">无障碍设施</span>
+                            <span class="font-bold text-green-600" id="facility-count">5处</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧地图 -->
+            <div class="glass-panel p-4 md:col-span-2">
+                <div id="map"></div>
+                <div class="mt-4 flex gap-2 overflow-x-auto pb-2">
+                    <div class="flex items-center gap-1 text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full whitespace-nowrap">
+                        <i class="fas fa-wheelchair"></i> 无障碍通道
+                    </div>
+                    <div class="flex items-center gap-1 text-xs bg-green-100 text-green-800 px-3 py-1 rounded-full whitespace-nowrap">
+                        <i class="fas fa-restroom"></i> 无障碍卫生间
+                    </div>
+                    <div class="flex items-center gap-1 text-xs bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full whitespace-nowrap">
+                        <i class="fas fa-utensils"></i> 友好餐厅
+                    </div>
+                    <div class="flex items-center gap-1 text-xs bg-purple-100 text-purple-800 px-3 py-1 rounded-full whitespace-nowrap">
+                        <i class="fas fa-dog"></i> 导盲犬允许
+                    </div>
+                    <div class="flex items-center gap-1 text-xs bg-red-100 text-red-800 px-3 py-1 rounded-full whitespace-nowrap">
+                        <i class="fas fa-ban"></i> 障碍点
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 路线详情 -->
+        <div class="glass-panel p-6 mt-6 hidden" id="route-details">
+            <h3 class="font-bold mb-4">详细路线指引</h3>
+            <div class="space-y-4" id="route-steps">
+                <!-- 动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 实时障碍预警板块 -->
+    <div id="tab-obstacle-alert" class="tab-content hidden">
+        <div class="grid md:grid-cols-2 gap-6">
+            <div class="glass-panel p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i class="fas fa-radar text-red-500"></i>
+                        实时障碍预警
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <span class="status-dot status-online"></span>
+                        <span class="text-sm text-gray-600">GPS定位中</span>
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl p-6 mb-6 border border-red-100">
+                    <div class="flex items-start gap-4">
+                        <div class="w-12 h-12 bg-red-500 rounded-full flex items-center justify-center text-white text-xl animate-pulse">
+                            <i class="fas fa-exclamation"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold text-red-800 mb-1">前方200米道路施工</h3>
+                            <p class="text-sm text-red-600 mb-2">朝阳区建国路路段，预计持续3天。已为您规划绕行路线。</p>
+                            <div class="flex gap-2">
+                                <span class="text-xs bg-red-200 text-red-800 px-2 py-1 rounded">施工障碍</span>
+                                <span class="text-xs bg-orange-200 text-orange-800 px-2 py-1 rounded">高风险</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-3" id="alert-list">
+                    <div class="flex items-center gap-3 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                        <i class="fas fa-hard-hat text-yellow-600"></i>
+                        <div class="flex-1">
+                            <p class="text-sm font-medium">前方500米人行道维修</p>
+                            <p class="text-xs text-gray-500">众包上报 · 2小时前</p>
+                        </div>
+                        <button class="text-xs bg-white px-3 py-1 rounded border hover:bg-gray-50">查看绕行</button>
+                    </div>
+                    
+                    <div class="flex items-center gap-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                        <i class="fas fa-cloud-rain text-blue-600"></i>
+                        <div class="flex-1">
+                            <p class="text-sm font-medium">雨天路滑提醒</p>
+                            <p class="text-xs text-gray-500">天气预报 · 实时</p>
+                        </div>
+                        <span class="text-xs text-blue-600">已避开低洼路段</span>
+                    </div>
+
+                    <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                        <i class="fas fa-stairs text-gray-600"></i>
+                        <div class="flex-1">
+                            <p class="text-sm font-medium">前方天桥无电梯</p>
+                            <p class="text-xs text-gray-500">系统检测 · 永久</p>
+                        </div>
+                        <button class="text-xs bg-white px-3 py-1 rounded border hover:bg-gray-50">查看替代路线</button>
+                    </div>
+                </div>
+
+                <button onclick="reportObstacle()" class="w-full mt-4 border-2 border-dashed border-gray-300 rounded-lg py-3 text-gray-500 hover:border-indigo-500 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-plus-circle mr-1"></i> 上报新障碍
+                </button>
+            </div>
+
+            <div class="glass-panel p-6">
+                <h3 class="font-bold mb-4">众包数据热力图</h3>
+                <div id="map-obstacle" style="height: 300px; border-radius: 12px; margin-bottom: 1rem;"></div>
+                <div class="grid grid-cols-3 gap-3 text-center">
+                    <div class="bg-red-50 rounded-lg p-3">
+                        <div class="text-2xl font-bold text-red-600">12</div>
+                        <div class="text-xs text-gray-600">今日新障碍</div>
+                    </div>
+                    <div class="bg-green-50 rounded-lg p-3">
+                        <div class="text-2xl font-bold text-green-600">89%</div>
+                        <div class="text-xs text-gray-600">路线准确率</div>
+                    </div>
+                    <div class="bg-blue-50 rounded-lg p-3">
+                        <div class="text-2xl font-bold text-blue-600">1.2k</div>
+                        <div class="text-xs text-gray-600">活跃用户上报</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 视障辅助板块 -->
+    <div id="tab-visual-aid" class="tab-content hidden">
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- 实时视觉识别 -->
+            <div class="glass-panel p-6">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+                    <i class="fas fa-camera text-indigo-600"></i>
+                    AI视觉识别助手
+                </h2>
+                
+                <div class="relative bg-gray-900 rounded-xl overflow-hidden mb-4" style="height: 320px;">
+                    <div class="absolute inset-0 flex items-center justify-center text-white">
+                        <div class="text-center">
+                            <i class="fas fa-camera text-4xl mb-2 opacity-50"></i>
+                            <p class="text-sm opacity-70">举起手机拍摄周围环境</p>
+                        </div>
+                    </div>
+                    
+                    <!-- 模拟摄像头画面 -->
+                    <div id="camera-view" class="absolute inset-0 bg-gradient-to-b from-transparent to-black/50 hidden">
+                        <div class="absolute top-4 left-4 right-4 flex justify-between text-white text-xs">
+                            <span><i class="fas fa-circle text-red-500 mr-1"></i> 实时识别中</span>
+                            <span>AI分析模式</span>
+                        </div>
+                        
+                        <!-- 识别框 -->
+                        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-48 h-32 border-2 border-green-400 rounded-lg">
+                            <div class="absolute -top-6 left-0 bg-green-500 text-white text-xs px-2 py-1 rounded">斑马线 95%</div>
+                        </div>
+                        
+                        <div class="absolute bottom-20 left-10 w-20 h-20 border-2 border-blue-400 rounded-full">
+                            <div class="absolute -top-6 left-0 bg-blue-500 text-white text-xs px-2 py-1 rounded">行人 87%</div>
+                        </div>
+                    </div>
+
+                    <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+                        <div id="voice-output" class="text-white">
+                            <div class="flex items-center gap-2 mb-2">
+                                <div class="voice-wave">
+                                    <span></span><span></span><span></span><span></span><span></span>
+                                </div>
+                                <span class="text-xs opacity-70">AI语音描述中...</span>
+                            </div>
+                            <p class="text-sm font-medium">"正前方为斑马线，现在是绿灯，距离绿灯结束还剩30秒，可放心通行。左侧有施工围挡，请靠右行走。"</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button onclick="startCamera()" class="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-medium hover:bg-indigo-700 transition-all">
+                        <i class="fas fa-camera mr-1"></i> 开启识别
+                    </button>
+                    <button onclick="simulateScene()" class="flex-1 border border-gray-300 text-gray-700 py-3 rounded-lg font-medium hover:bg-gray-50 transition-all">
+                        <i class="fas fa-sync mr-1"></i> 模拟场景
+                    </button>
+                </div>
+
+                <div class="mt-4 p-3 bg-indigo-50 rounded-lg">
+                    <h4 class="text-sm font-bold text-indigo-800 mb-2">当前识别场景</h4>
+                    <div class="flex flex-wrap gap-2" id="detected-objects">
+                        <span class="text-xs bg-white px-2 py-1 rounded border">斑马线</span>
+                        <span class="text-xs bg-white px-2 py-1 rounded border">红绿灯</span>
+                        <span class="text-xs bg-white px-2 py-1 rounded border">行人</span>
+                        <span class="text-xs bg-white px-2 py-1 rounded border">施工围挡</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 盲杖&导盲犬模式 -->
+            <div class="glass-panel p-6">
+                <h3 class="font-bold mb-4">导盲辅助模式</h3>
+                
+                <div class="space-y-4 mb-6">
+                    <div class="p-4 border rounded-lg hover:border-indigo-500 cursor-pointer transition-all" onclick="selectGuideMode('cane')">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600">
+                                <i class="fas fa-blind"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-medium">盲杖模式</h4>
+                                <p class="text-xs text-gray-500">优先推荐平整路面，避开坑洼地砖</p>
+                            </div>
+                            <i class="fas fa-check-circle text-indigo-600" id="check-cane"></i>
+                        </div>
+                    </div>
+
+                    <div class="p-4 border rounded-lg hover:border-indigo-500 cursor-pointer transition-all" onclick="selectGuideMode('dog')">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600">
+                                <i class="fas fa-dog"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-medium">导盲犬模式</h4>
+                                <p class="text-xs text-gray-500">标注允许导盲犬进入的场所，自动避开拒绝场所</p>
+                            </div>
+                            <i class="fas fa-check-circle text-gray-300" id="check-dog"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-yellow-50 rounded-lg p-4 mb-4">
+                    <h4 class="text-sm font-bold text-yellow-800 mb-2">
+                        <i class="fas fa-map-pin mr-1"></i> 附近导盲犬友好场所
+                    </h4>
+                    <div class="space-y-2" id="dog-friendly-list">
+                        <div class="flex justify-between items-center text-sm">
+                            <span>星巴克咖啡（国贸店）</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">允许进入</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span>国家图书馆</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">允许进入</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span>某商场（建国路店）</span>
+                            <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">拒绝进入</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-4 bg-gray-50 rounded-lg">
+                    <h4 class="text-sm font-bold mb-2">路面平整度检测</h4>
+                    <div class="flex items-center gap-2 mb-2">
+                        <div class="flex-1 bg-gray-200 rounded-full h-2">
+                            <div class="bg-green-500 h-2 rounded-full" style="width: 85%"></div>
+                        </div>
+                        <span class="text-xs font-medium">85% 平整</span>
+                    </div>
+                    <p class="text-xs text-gray-500">基于众包数据和市政信息实时更新</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 真人伴行板块 -->
+    <div id="tab-companion" class="tab-content hidden">
+        <!-- 模式选择 -->
+        <div class="glass-panel p-6 mb-6">
+            <h2 class="text-lg font-bold mb-4">选择伴行模式</h2>
+            <div class="grid md:grid-cols-3 gap-4">
+                <div class="feature-card p-4 border-2 border-indigo-500 rounded-xl bg-indigo-50 relative overflow-hidden" onclick="selectCompanionType('peer')" id="card-peer">
+                    <div class="absolute top-2 right-2">
+                        <i class="fas fa-check-circle text-indigo-600 text-xl"></i>
+                    </div>
+                    <div class="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-600 text-xl mb-3">
+                        <i class="fas fa-user-friends"></i>
+                    </div>
+                    <h3 class="font-bold mb-1">残友互助</h3>
+                    <p class="text-xs text-gray-600">残疾人+残疾人，相互照应出行</p>
+                </div>
+
+                <div class="feature-card p-4 border-2 border-gray-200 rounded-xl hover:border-indigo-300" onclick="selectCompanionType('volunteer')" id="card-volunteer">
+                    <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center text-green-600 text-xl mb-3">
+                        <i class="fas fa-hand-holding-heart"></i>
+                    </div>
+                    <h3 class="font-bold mb-1">志愿伴行</h3>
+                    <p class="text-xs text-gray-600">残疾人+志愿者，实名认证培训上岗</p>
+                </div>
+
+                <div class="feature-card p-4 border-2 border-gray-200 rounded-xl hover:border-indigo-300" onclick="selectCompanionType('professional')" id="card-professional">
+                    <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center text-purple-600 text-xl mb-3">
+                        <i class="fas fa-user-nurse"></i>
+                    </div>
+                    <h3 class="font-bold mb-1">专业陪护</h3>
+                    <p class="text-xs text-gray-600">平台认证专业陪护人员</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-6">
+            <!-- 发布行程/匹配 -->
+            <div class="glass-panel p-6 md:col-span-1">
+                <h3 class="font-bold mb-4">发布行程</h3>
+                <div class="space-y-3 mb-4">
+                    <input type="text" placeholder="出发地" class="w-full p-2 border rounded-lg" value="朝阳区大望路">
+                    <input type="text" placeholder="目的地" class="w-full p-2 border rounded-lg" value="北京西站">
+                    <input type="datetime-local" class="w-full p-2 border rounded-lg" value="2026-05-27T16:00">
+                    <textarea placeholder="备注需求（如：需要推轮椅、需要引导等）" class="w-full p-2 border rounded-lg h-20 resize-none"></textarea>
+                </div>
+                
+                <div class="p-3 bg-yellow-50 rounded-lg mb-4 text-xs text-yellow-800">
+                    <i class="fas fa-lightbulb mr-1"></i>
+                    亮点：残疾人士也可注册为志愿伴行员，在自己熟悉的地方带领外地残友出行！
+                </div>
+
+                <button onclick="publishTrip()" class="w-full bg-indigo-600 text-white py-2 rounded-lg font-medium hover:bg-indigo-700 transition-all">
+                    发布并匹配
+                </button>
+
+                <div class="mt-4 pt-4 border-t">
+                    <h4 class="text-sm font-bold mb-2">我的伴行记录</h4>
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-2 text-sm p-2 bg-gray-50 rounded">
+                            <i class="fas fa-check-circle text-green-500"></i>
+                            <span class="flex-1">5月20日 去医院</span>
+                            <span class="text-xs text-gray-500">已完成</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm p-2 bg-indigo-50 rounded border border-indigo-200">
+                            <i class="fas fa-clock text-indigo-500"></i>
+                            <span class="flex-1">今天 去西站</span>
+                            <span class="text-xs text-indigo-600">匹配中</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 匹配列表 -->
+            <div class="glass-panel p-6 md:col-span-2">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-bold">推荐伴行员</h3>
+                    <div class="flex gap-2">
+                        <button class="text-xs px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">全部</button>
+                        <button class="text-xs px-3 py-1 rounded-full bg-gray-100 text-gray-600">附近</button>
+                        <button class="text-xs px-3 py-1 rounded-full bg-gray-100 text-gray-600">高评分</button>
+                    </div>
+                </div>
+
+                <div class="space-y-3" id="companion-list">
+                    <!-- 伴行员卡片 1 -->
+                    <div class="companion-card p-4 border rounded-xl bg-white">
+                        <div class="flex items-start gap-4">
+                            <div class="relative">
+                                <div class="w-14 h-14 bg-gradient-to-br from-indigo-400 to-purple-500 rounded-full flex items-center justify-center text-white text-xl">
+                                    <i class="fas fa-user"></i>
+                                </div>
+                                <div class="absolute bottom-0 right-0 w-4 h-4 bg-green-500 border-2 border-white rounded-full"></div>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between mb-1">
+                                    <h4 class="font-bold">李明 <span class="text-xs font-normal text-gray-500">(轮椅使用者)</span></h4>
+                                    <div class="flex items-center gap-1 text-yellow-500">
+                                        <i class="fas fa-star text-xs"></i>
+                                        <span class="text-sm font-bold">4.9</span>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-gray-500 mb-2">熟悉朝阳区，可陪同就医、购物、出行</p>
+                                <div class="flex flex-wrap gap-1 mb-2">
+                                    <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">轮椅使用者</span>
+                                    <span class="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">实名认证</span>
+                                    <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">服务12次</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs text-gray-400">距离您 1.2km · 5分钟前活跃</span>
+                                    <button onclick="requestCompanion('李明')" class="px-4 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 transition-all">
+                                        邀请伴行
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 伴行员卡片 2 -->
+                    <div class="companion-card p-4 border rounded-xl bg-white">
+                        <div class="flex items-start gap-4">
+                            <div class="relative">
+                                <div class="w-14 h-14 bg-gradient-to-br from-green-400 to-teal-500 rounded-full flex items-center justify-center text-white text-xl">
+                                    <i class="fas fa-graduation-cap"></i>
+                                </div>
+                                <div class="absolute bottom-0 right-0 w-4 h-4 bg-green-500 border-2 border-white rounded-full"></div>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between mb-1">
+                                    <h4 class="font-bold">王芳 <span class="text-xs font-normal text-gray-500">(大学生志愿者)</span></h4>
+                                    <div class="flex items-center gap-1 text-yellow-500">
+                                        <i class="fas fa-star text-xs"></i>
+                                        <span class="text-sm font-bold">4.8</span>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-gray-500 mb-2">北京理工大学学生，周末可陪同出行，有耐心</p>
+                                <div class="flex flex-wrap gap-1 mb-2">
+                                    <span class="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">志愿者</span>
+                                    <span class="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">培训认证</span>
+                                    <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">服务28次</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs text-gray-400">距离您 2.5km · 刚刚活跃</span>
+                                    <button onclick="requestCompanion('王芳')" class="px-4 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 transition-all">
+                                        邀请伴行
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 伴行员卡片 3 -->
+                    <div class="companion-card p-4 border rounded-xl bg-white">
+                        <div class="flex items-start gap-4">
+                            <div class="relative">
+                                <div class="w-14 h-14 bg-gradient-to-br from-purple-400 to-pink-500 rounded-full flex items-center justify-center text-white text-xl">
+                                    <i class="fas fa-user-nurse"></i>
+                                </div>
+                                <div class="absolute bottom-0 right-0 w-4 h-4 bg-yellow-500 border-2 border-white rounded-full"></div>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between mb-1">
+                                    <h4 class="font-bold">张护工 <span class="text-xs font-normal text-gray-500">(专业陪护)</span></h4>
+                                    <div class="flex items-center gap-1 text-yellow-500">
+                                        <i class="fas fa-star text-xs"></i>
+                                        <span class="text-sm font-bold">5.0</span>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-gray-500 mb-2">持证专业陪护，可提供医疗辅助、康复陪同</p>
+                                <div class="flex flex-wrap gap-1 mb-2">
+                                    <span class="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded">专业陪护</span>
+                                    <span class="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">医护背景</span>
+                                    <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">服务156次</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs text-gray-400">距离您 5.0km · 服务中</span>
+                                    <button onclick="requestCompanion('张护工')" class="px-4 py-1.5 bg-gray-400 text-white text-sm rounded-lg cursor-not-allowed">
+                                        忙碌中
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 权益保障 -->
+        <div class="glass-panel p-6 mt-6">
+            <h3 class="font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-shield-alt text-green-600"></i>
+                双方权益保障体系
+            </h3>
+            <div class="grid md:grid-cols-4 gap-4">
+                <div class="text-center p-4 bg-green-50 rounded-lg">
+                    <i class="fas fa-id-card text-2xl text-green-600 mb-2"></i>
+                    <h4 class="font-medium text-sm">实名认证</h4>
+                    <p class="text-xs text-gray-500 mt-1">所有伴行员实名认证+背景审核</p>
+                </div>
+                <div class="text-center p-4 bg-blue-50 rounded-lg">
+                    <i class="fas fa-map-marker-alt text-2xl text-blue-600 mb-2"></i>
+                    <h4 class="font-medium text-sm">全程定位</h4>
+                    <p class="text-xs text-gray-500 mt-1">位置共享至平台+紧急联系人</p>
+                </div>
+                <div class="text-center p-4 bg-purple-50 rounded-lg">
+                    <i class="fas fa-comments text-2xl text-purple-600 mb-2"></i>
+                    <h4 class="font-medium text-sm">评价体系</h4>
+                    <p class="text-xs text-gray-500 mt-1">双向评价+投诉入口</p>
+                </div>
+                <div class="text-center p-4 bg-orange-50 rounded-lg">
+                    <i class="fas fa-umbrella text-2xl text-orange-600 mb-2"></i>
+                    <h4 class="font-medium text-sm">意外险</h4>
+                    <p class="text-xs text-gray-500 mt-1">平台统一购买意外险</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 个人中心 -->
+    <div id="tab-profile" class="tab-content hidden">
+        <div class="grid md:grid-cols-3 gap-6">
+            <div class="glass-panel p-6">
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-white text-3xl mb-3">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <h2 class="font-bold text-lg">用户昵称</h2>
+                    <p class="text-sm text-gray-500">轮椅使用者 · 已实名认证</p>
+                </div>
+                
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span class="text-sm">我的积分</span>
+                        <span class="font-bold text-indigo-600">1,250</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span class="text-sm">伴行次数</span>
+                        <span class="font-bold text-indigo-600">12次</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span class="text-sm">志愿时长</span>
+                        <span class="font-bold text-indigo-600">36小时</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 p-3 bg-indigo-50 rounded-lg border border-indigo-200">
+                    <h4 class="text-sm font-bold text-indigo-800 mb-1">切换身份</h4>
+                    <p class="text-xs text-indigo-600 mb-2">您也可以注册为志愿伴行员</p>
+                    <button class="w-full py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">
+                        申请成为伴行员
+                    </button>
+                </div>
+
+                <button class="w-full mt-4 py-2 border border-red-300 text-red-600 rounded-lg text-sm hover:bg-red-50 emergency-btn">
+                    <i class="fas fa-phone-alt mr-1"></i> 紧急求助
+                </button>
+            </div>
+
+            <div class="glass-panel p-6 md:col-span-2">
+                <h3 class="font-bold mb-4">紧急联系人设置</h3>
+                <div class="space-y-3 mb-6">
+                    <div class="flex items-center gap-3 p-3 border rounded-lg">
+                        <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center text-red-600">
+                            <i class="fas fa-user-shield"></i>
+                        </div>
+                        <div class="flex-1">
+                            <p class="font-medium">父亲</p>
+                            <p class="text-sm text-gray-500">138****1234</p>
+                        </div>
+                        <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">已验证</span>
+                    </div>
+                    <div class="flex items-center gap-3 p-3 border rounded-lg">
+                        <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
+                            <i class="fas fa-user-shield"></i>
+                        </div>
+                        <div class="flex-1">
+                            <p class="font-medium">姐姐</p>
+                            <p class="text-sm text-gray-500">139****5678</p>
+                        </div>
+                        <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">已验证</span>
+                    </div>
+                    <button class="w-full py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 text-sm hover:border-indigo-500 hover:text-indigo-600">
+                        <i class="fas fa-plus mr-1"></i> 添加紧急联系人
+                    </button>
+                </div>
+
+                <h3 class="font-bold mb-4">安全设置</h3>
+                <div class="space-y-3">
+                    <label class="flex items-center justify-between p-3 border rounded-lg cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-location-arrow text-indigo-600"></i>
+                            <span class="text-sm">实时位置共享</span>
+                        </div>
+                        <input type="checkbox" class="w-5 h-5 text-indigo-600 rounded" checked>
+                    </label>
+                    <label class="flex items-center justify-between p-3 border rounded-lg cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-bell text-indigo-600"></i>
+                            <span class="text-sm">异常行为预警</span>
+                        </div>
+                        <input type="checkbox" class="w-5 h-5 text-indigo-600 rounded" checked>
+                    </label>
+                    <label class="flex items-center justify-between p-3 border rounded-lg cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-microphone text-indigo-600"></i>
+                            <span class="text-sm">行程录音保护</span>
+                        </div>
+                        <input type="checkbox" class="w-5 h-5 text-indigo-600 rounded">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 邀请弹窗 -->
+    <div id="modal-request" class="modal">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-md mx-4">
+            <h3 class="font-bold text-lg mb-4">发送伴行邀请</h3>
+            <div id="modal-companion-info" class="mb-4 p-4 bg-gray-50 rounded-lg">
+                <!-- 动态填充 -->
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">留言</label>
+                <textarea class="w-full p-3 border rounded-lg h-24 resize-none" placeholder="您好，我需要从朝阳区大望路前往北京西站，希望能得到您的帮助..."></textarea>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeModal()" class="flex-1 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">取消</button>
+                <button onclick="sendRequest()" class="flex-1 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">发送邀请</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知提示 -->
+    <div id="toast" class="fixed top-20 right-4 bg-white rounded-lg shadow-lg p-4 transform translate-x-full transition-transform duration-300 z-50 max-w-sm border-l-4 border-indigo-500">
+        <div class="flex items-start gap-3">
+            <i class="fas fa-info-circle text-indigo-600 mt-0.5"></i>
+            <div>
+                <h4 class="font-bold text-sm" id="toast-title">提示</h4>
+                <p class="text-sm text-gray-600 mt-1" id="toast-message">操作成功</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let map, obstacleMap;
+        let currentCompanionType = 'peer';
+        let selectedCompanion = null;
+        let cameraActive = false;
+        let guideMode = 'cane';
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            initObstacleMap();
+        });
+
+        // 标签切换
+        function switchTab(tabName) {
+            // 隐藏所有标签内容
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            // 显示目标标签
+            document.getElementById('tab-' + tabName).classList.remove('hidden');
+            
+            // 更新按钮状态
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('btn-' + tabName).classList.add('active');
+
+            // 如果切换到地图相关标签，刷新地图尺寸
+            if (tabName === 'ai-planning' && map) {
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+            if (tabName === 'obstacle-alert' && obstacleMap) {
+                setTimeout(() => obstacleMap.invalidateSize(), 100);
+            }
+        }
+
+        // 初始化主地图
+        function initMap() {
+            map = L.map('map').setView([39.9042, 116.4074], 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // 添加示例标记
+            const facilities = [
+                {lat: 39.9042, lng: 116.4074, type: 'ramp', title: '无障碍通道'},
+                {lat: 39.9060, lng: 116.4100, type: 'restroom', title: '无障碍卫生间'},
+                {lat: 39.9020, lng: 116.4050, type: 'restaurant', title: '友好餐厅'},
+                {lat: 39.9080, lng: 116.4120, type: 'dog', title: '导盲犬允许'},
+                {lat: 39.9000, lng: 116.4000, type: 'obstacle', title: '施工障碍'}
+            ];
+
+            facilities.forEach(f => {
+                let color = '#3b82f6';
+                let icon = 'wheelchair';
+                if (f.type === 'restroom') { color = '#10b981'; icon = 'restroom'; }
+                if (f.type === 'restaurant') { color = '#f59e0b'; icon = 'utensils'; }
+                if (f.type === 'dog') { color = '#8b5cf6'; icon = 'dog'; }
+                if (f.type === 'obstacle') { color = '#ef4444'; icon = 'ban'; }
+
+                const marker = L.circleMarker([f.lat, f.lng], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map);
+                
+                marker.bindPopup(`<<b>${f.title}</b><br>类型: ${f.type}`);
+            });
+        }
+
+        // 初始化障碍地图
+        function initObstacleMap() {
+            obstacleMap = L.map('map-obstacle').setView([39.9042, 116.4074], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(obstacleMap);
+
+            // 添加热力点
+            const heatPoints = [
+                [39.9042, 116.4074, 0.8],
+                [39.9060, 116.4100, 0.6],
+                [39.9020, 116.4050, 0.9],
+                [39.9080, 116.4120, 0.4],
+                [39.9000, 116.4000, 0.7]
+            ];
+
+            heatPoints.forEach(p => {
+                L.circle([p[0], p[1]], {
+                    radius: 500 * p[2],
+                    fillColor: '#ef4444',
+                    color: '#ef4444',
+                    weight: 1,
+                    opacity: 0.3,
+                    fillOpacity: 0.2
+                }).addTo(obstacleMap);
+            });
+        }
+
+        // 规划路线
+        function planRoute() {
+            const start = document.getElementById('start-point').value;
+            const end = document.getElementById('end-point').value;
+            
+            if (!end) {
+                showToast('错误', '请输入目的地');
+                return;
+            }
+
+            // 显示加载状态
+            showToast('规划中', 'AI正在为您规划最优无障碍路线...');
+
+            setTimeout(() => {
+                // 显示路线信息
+                document.getElementById('route-info').classList.remove('hidden');
+                document.getElementById('route-details').classList.remove('hidden');
+
+                // 生成路线步骤
+                const steps = [
+                    {icon: 'location-arrow', text: '从当前位置出发，向东南方向前行100米', note: '全程无障碍通道'},
+                    {icon: 'wheelchair', text: '通过无障碍斜坡进入地铁站', note: '斜坡坡度1:12，符合标准'},
+                    {icon: 'subway', text: '乘坐地铁1号线，往四惠东方向，3站', note: '车厢内有轮椅固定区域'},
+                    {icon: 'elevator', text: '从C口出站，使用无障碍电梯', note: '电梯宽度1.2米'},
+                    {icon: 'restroom', text: '途经无障碍卫生间（可选停留）', note: '距离路线50米'},
+                    {icon: 'map-marker-alt', text: '到达北京西站北广场', note: '目的地附近'}
+                ];
+
+                const stepsContainer = document.getElementById('route-steps');
+                stepsContainer.innerHTML = steps.map((step, index) => `
+                    <div class="flex gap-4">
+                        <div class="flex flex-col items-center">
+                            <div class="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600">
+                                <i class="fas fa-${step.icon}"></i>
+                            </div>
+                            ${index < steps.length - 1 ? '<div class="w-0.5 h-12 bg-gray-200 my-1"></div>' : ''}
+                        </div>
+                        <div class="flex-1 pb-6">
+                            <p class="font-medium">${step.text}</p>
+                            <p class="text-xs text-green-600 mt-1"><i class="fas fa-check-circle mr-1"></i>${step.note}</p>
+                        </div>
+                    </div>
+                `).join('');
+
+                // 在地图上绘制路线
+                const latlngs = [
+                    [39.9042, 116.4074],
+                    [39.9050, 116.4080],
+                    [39.9055, 116.4090],
+                    [39.9060, 116.4100],
+                    [39.9050, 116.4110],
+                    [39.9040, 116.4120]
+                ];
+                
+                const polyline = L.polyline(latlngs, {
+                    color: '#6366f1',
+                    weight: 5,
+                    opacity: 0.8,
+                    className: 'route-line'
+                }).addTo(map);
+                
+                map.fitBounds(polyline.getBounds(), {padding: [50, 50]});
+
+                showToast('成功', '无障碍路线规划完成！全程1.8公里，预计25分钟');
+            }, 1500);
+        }
+
+        // 上报障碍
+        function reportObstacle() {
+            showToast('功能提示', '请拍摄障碍现场照片并描述具体情况，我们将审核后通知其他用户');
+        }
+
+        // 开启摄像头
+        function startCamera() {
+            cameraActive = !cameraActive;
+            const view = document.getElementById('camera-view');
+            const btn = event.target;
+            
+            if (cameraActive) {
+                view.classList.remove('hidden');
+                btn.innerHTML = '<i class="fas fa-stop mr-1"></i> 停止识别';
+                btn.classList.remove('bg-indigo-600');
+                btn.classList.add('bg-red-600');
+                showToast('识别启动', 'AI视觉助手已启动，正在实时分析周围环境');
+            } else {
+                view.classList.add('hidden');
+                btn.innerHTML = '<i class="fas fa-camera mr-1"></i> 开启识别';
+                btn.classList.add('bg-indigo-600');
+                btn.classList.remove('bg-red-600');
+            }
+        }
+
+        // 模拟场景
+        function simulateScene() {
+            const scenes = [
+                {objects: ['斑马线', '红绿灯', '行人', '施工围挡'], voice: '正前方为斑马线，现在是绿灯，距离绿灯结束还剩30秒，可放心通行。左侧有施工围挡，请靠右行走。'},
+                {objects: ['楼梯', '扶手', '狭窄通道'], voice: '前方检测到楼梯，共12级台阶，右侧有扶手。建议寻找无障碍电梯，距离您左侧50米。'},
+                {objects: ['旋转门', '平开门', '服务台'], voice: '前方为商场入口，检测到旋转门和平开门。建议使用右侧平开门进入，进门后10米处有服务台可寻求帮助。'}
+            ];
+            
+            const randomScene = scenes[Math.floor(Math.random() * scenes.length)];
+            
+            document.getElementById('detected-objects').innerHTML = randomScene.objects.map(obj => 
+                `<span class="text-xs bg-white px-2 py-1 rounded border">${obj}</span>`
+            ).join('');
+            
+            document.querySelector('#voice-output p').textContent = `"${randomScene.voice}"`;
+            
+            showToast('场景模拟', '已切换至新场景，AI正在重新分析');
+        }
+
+        // 选择导盲模式
+        function selectGuideMode(mode) {
+            guideMode = mode;
+            document.getElementById('check-cane').className = mode === 'cane' ? 'fas fa-check-circle text-indigo-600' : 'fas fa-check-circle text-gray-300';
+            document.getElementById('check-dog').className = mode === 'dog' ? 'fas fa-check-circle text-indigo-600' : 'fas fa-check-circle text-gray-300';
+            
+            if (mode === 'dog') {
+                showToast('模式切换', '已开启导盲犬模式，将优先推荐允许导盲犬进入的场所');
+            } else {
+                showToast('模式切换', '已开启盲杖模式，将优先推荐平整路面');
+            }
+        }
+
+        // 选择伴行类型
+        function selectCompanionType(type) {
+            currentCompanionType = type;
+            const cards = ['peer', 'volunteer', 'professional'];
+            
+            cards.forEach(c => {
+                const card = document.getElementById('card-' + c);
+                if (c === type) {
+                    card.classList.add('border-indigo-500', 'bg-indigo-50');
+                    card.classList.remove('border-gray-200');
+                } else {
+                    card.classList.remove('border-indigo-500', 'bg-indigo-50');
+                    card.classList.add('border-gray-200');
+                }
+            });
+
+            const labels = {
+                'peer': '残友互助模式',
+                'volunteer': '志愿伴行模式',
+                'professional': '专业陪护模式'
+            };
+            showToast('模式切换', `已切换至${labels[type]}`);
+        }
+
+        // 发布行程
+        function publishTrip() {
+            showToast('发布成功', '行程已发布，正在为您匹配最佳伴行员...');
+            
+            setTimeout(() => {
+                showToast('匹配成功', '已为您找到3位合适的伴行员，请查看推荐列表');
+            }, 2000);
+        }
+
+        // 邀请伴行员
+        function requestCompanion(name) {
+            selectedCompanion = name;
+            document.getElementById('modal-companion-info').innerHTML = `
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div>
+                        <p class="font-bold">${name}</p>
+                        <p class="text-xs text-gray-500">评分 4.9 · 服务经验丰富</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-request').classList.add('active');
+        }
+
+        // 关闭弹窗
+        function closeModal() {
+            document.getElementById('modal-request').classList.remove('active');
+        }
+
+        // 发送邀请
+        function sendRequest() {
+            closeModal();
+            showToast('邀请已发送', `已向 ${selectedCompanion} 发送伴行邀请，等待对方确认...`);
+            
+            setTimeout(() => {
+                showToast('对方已同意', `${selectedCompanion} 已接受您的邀请，即将开始位置共享`);
+            }, 3000);
+        }
+
+        // Toast提示
+        function showToast(title, message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-message').textContent = message;
+            
+            toast.classList.remove('translate-x-full');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-x-full');
+            }, 3000);
+        }
+
+        // 点击模态框外部关闭
+        document.getElementById('modal-request').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+    </script>
+</body>
+</html>
